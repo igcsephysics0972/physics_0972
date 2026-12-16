@@ -1,0 +1,8 @@
+PHYSICS ACADEMY — VISUAL REDESIGN + PWA
+- Reworked colors, cards, typography, header, login, mobile navigation and touch sizes.
+- PWA manifest and icons added. Install prompt appears where supported; iOS users use Safari Share > Add to Home Screen.
+- No changes to script.js, theme.js, academy-updates.js, database or Edge Functions.
+- Existing logo image was shared in chat, but not as a separate image file; icons are temporary physics branding. To use the exact Dalia Yasser logo, replace icon.svg and both PNG icons with logo-derived assets.
+- IMPORTANT: This is an untested local redesign, not a production-ready deployment. Test owner/student login, QR, course views, exams, PDF reports, attendance and mobile layout on a staging URL first.
+- courses.js was not included because current index.html does not load it and it references undefined globals from a different implementation. Do not add it without refactoring.
+- PWA installability requires HTTPS and browser support. Offline database operations are not supported.

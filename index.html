@@ -4,7 +4,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#54b7d4">
+  <meta name="theme-color" content="#123F80">
+  <meta name="description" content="Dr. Dalia Yasser Physics Academy — explore, practice and achieve.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <title>Dr. Dalia Yasser</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -22,7 +26,7 @@
 
   <header class="site-header">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">⚛</span>
+      <span class="brand-mark" aria-hidden="true"><img src="icon.svg" alt="" width="54" height="54"></span>
       <div>
         <h1>Dr. Dalia Yasser</h1>
         <p>IGCSE Physics Teacher</p>
@@ -42,9 +46,9 @@
     <section id="login" class="card login-card">
 
       <div class="login-art" aria-hidden="true">
-        <span>⚛</span>
-        <span>🚀</span>
-        <span>⚙</span>
+        <span class="login-illustration">⚛</span>
+        <span>✦</span>
+        <span>✧</span>
       </div>
 
       <div class="login-content">
@@ -159,6 +163,7 @@
     </section>
 
   </main>
+  <button id="install-app" class="install-app" type="button" hidden>Install app</button>
 
   <footer class="site-footer">
     <span aria-hidden="true">⚛</span>
@@ -259,6 +264,8 @@
       );
     })();
   </script>
+
+  <script src="pwa.js" defer></script>
 
   <!-- EXISTING WEBSITE FILES -->
   <script src="theme.js"></script>
