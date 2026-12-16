@@ -1,0 +1,1 @@
+Original Dalia Yasser logo from 77025.jpg installed in the sidebar. App icons and favicon regenerated from its symbol. Duplicate header image removed. Existing application logic and database settings unchanged.

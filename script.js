@@ -301,6 +301,10 @@ async function render() {
         if (!own()) throw Error("Owner only");
         return await ownerView();
 
+      case "submissions":
+        if (!own()) throw Error("Owner only");
+        return await studentSubmissionsView();
+
       case "attendance":
         if (!own()) throw Error("Owner only");
         return await attendance();
@@ -333,14 +337,16 @@ async function home() {
       get("sessions"),
     ]);
 
-  $("view").innerHTML = card(`
-    <h2>Welcome, ${esc(profile.name)}</h2>
-    <p>
-      ${exams.length} exams ·
-      ${homework.length} homework ·
-      ${sessions.length} Zoom sessions
-    </p>
-  `);
+  $("view").innerHTML = `
+    <div class="academy-hero"><div><h2>Dalia Yasser</h2><p>Physics Academy</p><p style="font-size:14px;margin-top:14px">Explore • Learn • Achieve</p></div><div class="hero-art" aria-hidden="true">⚛️📚</div></div>
+    <div class="summary-grid">
+      <div class="summary-tile"><span class="tile-icon">📚</span><div><small>Courses</small><strong>Explore lessons</strong></div></div>
+      <div class="summary-tile"><span class="tile-icon">📝</span><div><small>Exams</small><strong>${exams.length}</strong></div></div>
+      <div class="summary-tile"><span class="tile-icon">✏️</span><div><small>Homework</small><strong>${homework.length}</strong></div></div>
+      <div class="summary-tile"><span class="tile-icon">💻</span><div><small>Zoom Sessions</small><strong>${sessions.length}</strong></div></div>
+    </div>
+    ${card(`<h2>Welcome, ${esc(profile.name)}</h2><p>Select a section from the navigation to continue learning.</p>`)}
+  `;
 
   if (!own()) {
     const token = await rpc("academy_my_qr");
@@ -1184,6 +1190,85 @@ async function ownerView() {
       `);
     }).join("")}
   `;
+  organizeOwnerDashboard();
+}
+
+
+// Owner layout: groups existing working forms without replacing their event handlers.
+let ownerSection = 'people';
+function organizeOwnerDashboard() {
+  const root = document.getElementById('view');
+  const grid = root.querySelector('.grid');
+  if (!grid) return;
+  const buckets = {
+    people: ['Schools','Programs','Student Enrollment','Create Student'],
+    content: ['Course','Book / Video'],
+    activities: ['Homework','Exam','Zoom Session','Physical Session','Quiz Grade'],
+    settings: ['Parent WhatsApp']
+  };
+  const labels = {people:'Programs & Students',content:'Courses & Materials',activities:'Homework, Exams & Sessions',settings:'Team & Settings'};
+  const cards = [...grid.children];
+  const sections = {};
+  for (const key of Object.keys(buckets)) {
+    const panel = document.createElement('section');
+    panel.className = 'owner-panel'; panel.dataset.ownerPanel = key;
+    const title = document.createElement('h3');title.textContent = labels[key];panel.append(title);
+    const inner = document.createElement('div');inner.className='grid owner-inner-grid';panel.append(inner);
+    sections[key] = panel;
+  }
+  for (const card of cards) {
+    const title = card.querySelector('h3')?.textContent.trim();
+    const key = Object.keys(buckets).find(k => buckets[k].includes(title)) || 'settings';
+    sections[key].querySelector('.owner-inner-grid').append(card);
+  }
+  const team = document.createElement('div');team.className='card';team.innerHTML='<h3>Assistants & Residents</h3><p>Account creation will be added in a future update.</p><button type="button" disabled>Coming soon</button>';
+  sections.settings.querySelector('.owner-inner-grid').append(team);
+  const tabs = document.createElement('div');tabs.className='owner-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Owner management sections');
+  for (const [key,label] of Object.entries(labels)) {
+    const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.ownerSection=key;
+    button.setAttribute('role','tab');button.addEventListener('click',()=>{ownerSection=key;setOwnerSection();});tabs.append(button);
+  }
+  const panels=document.createElement('div');panels.className='owner-panels';Object.values(sections).forEach(el=>panels.append(el));
+  grid.replaceWith(tabs,panels);
+  // Submissions now have their own main navigation page.
+  const heading=[...root.querySelectorAll('h2')].find(el=>el.textContent.trim()==='Student Submissions');
+  if(heading){heading.remove();let node=panels.nextElementSibling;while(node){const next=node.nextElementSibling;node.remove();node=next;}}
+  setOwnerSection();
+  function setOwnerSection(){
+    tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.ownerSection===ownerSection;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});
+    panels.querySelectorAll('[data-owner-panel]').forEach(p=>{p.hidden=p.dataset.ownerPanel!==ownerSection;});
+  }
+}
+
+async function studentSubmissionsView() {
+  const [submissions,profiles,exams,homework,courses,programs,enrollments] = await Promise.all(['submissions','profiles','exams','homework','courses','programs','student_programs'].map(get));
+  const students=profiles.filter(p=>p.role==='student');
+  const view=document.getElementById('view');
+  view.innerHTML=`<div class="submission-header"><h2>Student Submissions</h2><p>Filter student work by course, program, type, or student.</p></div>
+  <div class="submission-filters">
+    <label>Course<select id="submission-course"><option value="">All courses</option>${courses.map(c=>`<option value="${esc(c.id)}">${esc(c.title||c.name||'Course')}</option>`).join('')}</select></label>
+    <label>Program<select id="submission-program"><option value="">All programs</option>${programs.map(p=>`<option value="${esc(p.id)}">${esc(p.title||p.name)}</option>`).join('')}</select></label>
+    <label>Type<select id="submission-kind"><option value="">All types</option><option value="exam">Exams</option><option value="homework">Homework</option></select></label>
+    <label>Student<select id="submission-student"><option value="">All students</option>${students.map(p=>`<option value="${esc(p.id)}">${esc(p.name||'Student')}</option>`).join('')}</select></label>
+    <label>Status<select id="submission-status"><option value="">All statuses</option><option value="pending">Pending</option><option value="graded">Graded</option></select></label>
+  </div><div id="submission-results"></div>`;
+  const byId=id=>document.getElementById(id).value;
+  function refresh(){
+    const course=byId('submission-course'),program=byId('submission-program'),kind=byId('submission-kind'),student=byId('submission-student'),status=byId('submission-status');
+    const filtered=submissions.filter(sub=>{
+      const assignment=(sub.kind==='exam'?exams:homework).find(a=>String(a.id)===String(sub.assignment_id));
+      const assignmentCourse=assignment?.course_id||assignment?.course||null;
+      const assignmentProgram=assignment?.program_id||null;
+      const studentProgram=enrollments.some(e=>String(e.student_id)===String(sub.student_id)&&String(e.program_id)===program);
+      return (!course||String(assignmentCourse)===course)&&(!program||String(assignmentProgram)===program||studentProgram)&&(!kind||sub.kind===kind)&&(!student||String(sub.student_id)===student)&&(!status||(status==='pending'?sub.grade==null:sub.grade!=null));
+    });
+    document.getElementById('submission-results').innerHTML=`<p class="results-count">${filtered.length} submission(s)</p>`+(filtered.length?filtered.map(sub=>{
+      const assignment=(sub.kind==='exam'?exams:homework).find(a=>String(a.id)===String(sub.assignment_id));
+      const person=students.find(p=>String(p.id)===String(sub.student_id));
+      return `<article class="card submission-card"><div><strong>${esc(person?.name||'Student')}</strong><p>${esc(assignment?.title||'Assignment')} · ${esc(sub.kind)} · ${sub.grade==null?'Pending':'Grade: '+esc(sub.grade)}</p></div><div class="submission-actions"><button data-file="${esc(sub.id)}">View File</button><button data-grade="${esc(sub.id)}">Grade</button><button data-resubmit="${esc(sub.id)}">Request Resubmission</button></div></article>`;
+    }).join(''):'<div class="card">No submissions match these filters.</div>');
+  }
+  view.querySelectorAll('.submission-filters select').forEach(el=>el.addEventListener('change',refresh));refresh();
 }
 
 // ========================================

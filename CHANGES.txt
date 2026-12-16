@@ -1,0 +1,1 @@
+Owner Dashboard: grouped working forms into Programs & Students, Courses & Materials, Academic Activities, Team & Settings. Three-dot course menus retained. Separate owner-only Student Submissions with filters. Assistants/Residents placeholder only. Existing Supabase schema and functions unchanged. Test with owner account before deploying.

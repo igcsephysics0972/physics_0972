@@ -1,0 +1,5 @@
+QLM-inspired visual redesign (not an official QLM theme or clone).
+Changes: neutral gray-blue palette, minimal card borders, understated login screen, compact navigation, contextual three-dot menus on course cards.
+Three-dot menu currently provides Open course only, and original course button remains visible for accessibility and reliability. Other cards are unchanged to avoid hiding actions or introducing unsafe controls.
+All backend/database logic and original application JavaScript remain unchanged. No QLM private dashboard was inspected. This is based on the public marketing page and user instructions.
+Test on a staging URL before deploying. PWA requires HTTPS. Existing SQL is not automatically applied.

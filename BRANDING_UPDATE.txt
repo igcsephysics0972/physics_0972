@@ -1,0 +1,1 @@
+Dalia Yasser branded edition. Uses supplied Dalia Yasser logo in header, favicon and PWA icons. Blue/cyan/yellow color palette. Keeps existing JS, Supabase, SQL and contextual menus unchanged. Test on staging before deploying.
