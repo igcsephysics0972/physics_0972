@@ -1,0 +1,1 @@
+Interactive simulations added across all listed topics, using shared simplified physics visual engines. Play/Pause, Reset, parameter sliders, elapsed time and live readouts. Canvas 2D with 3D-style shapes; NOT true WebGL 3D. No database changes. Some formulas are conceptual and not suitable for precise quantitative lab measurements. Test on phone and desktop before deploying.
