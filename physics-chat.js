@@ -15,7 +15,12 @@ function detect(q){let m=q.match(/\b(?:question|q)\s*(\d{1,2})\s*(?:\(?([a-z])\)
 function paper(q){let m=q.match(/\b(0(?:625|972))\s*\/\s*([1-6][1-3])\b/i);let yr=q.match(/\b(20\d{2})\b/);return m?m[1]+'/'+m[2]+(yr?' · '+yr[1]:''):null}
 function reply(q){let n=norm(q);let found=detect(q),p=paper(q);if(found)lastQuestion=found;if(p)lastPaper=p;
 if(/^(hi|hello|hey|good morning|good evening)$/.test(n))return {text:'Hello! Send a Cambridge Physics question or a photo, and I will try to explain it.',src:''};
-if(/\b(mark scheme|markscheme|marking scheme|ms pdf)\b/.test(n)){let label=[lastPaper,lastQuestion].filter(Boolean).join(' · ');return{text:(label?label+'\n\n':'')+'I can only provide an official mark-scheme PDF link when the exact paper and a verified PDF URL are available. I do not have a verified mark-scheme archive in this version. Please provide the syllabus, session, year, paper variant and question number, or ask Dr. Dalia.',src:''}}
+if(/\b(mark scheme|markscheme|marking scheme|ms pdf)\b/.test(n)){
+ let label=[lastPaper,lastQuestion].filter(Boolean).join(' · ');
+ let term=[lastPaper||'Cambridge Physics 0625 0972',lastQuestion||'',q.match(/\b(?:May\/?June|Oct\/?Nov|Feb\/?Mar|MJ|ON|FM)\b/i)?.[0]||'', 'official mark scheme PDF'].filter(Boolean).join(' ');
+ let url='https://www.google.com/search?q='+encodeURIComponent(term);
+ return{text:(label?label+'\n\n':'')+'I cannot verify an official Cambridge mark-scheme PDF for this question from the built-in archive. Use the search link below to locate the exact paper; check the session, year, variant and question number. If you provide a verified PDF link and page, I can help you open it at that page.\n\nSearch for the matching mark scheme: '+url,src:'Search link only — not a verified Cambridge PDF.'}
+}
 let follow=/\b(explain again|simpler|more simply|another example|what about that|why is that|more detail|repeat|formula for that)\b/.test(n);
 let t=follow&&last?last:rank(q);if(!t)return{text:fallback,src:''};last=t;
 let label=found?found+'\n\n':'';let isFormula=/\b(formula|equation|calculate|relationship|rule)\b/.test(n),isExample=/\b(give me a practice|quiz me|practice question|test me)\b/.test(n);
@@ -28,7 +33,30 @@ function clearPending(){if(pending){URL.revokeObjectURL(pending.url);pending=nul
 function showPending(file){clearPending();if(!file||!file.type.startsWith('image/'))return;if(file.size>12*1024*1024){bubble('Please choose an image smaller than 12 MB.','bot');return}pending={file,url:URL.createObjectURL(file)};let im=document.createElement('img');im.src=pending.url;im.alt='Selected photo';let label=document.createElement('span');label.textContent='Photo ready to send';let remove=document.createElement('button');remove.textContent='Remove';remove.type='button';remove.onclick=clearPending;attachment.append(im,label,remove);attachment.hidden=false}
 document.getElementById('cameraBtn').onclick=()=>document.getElementById('cameraInput').click();document.getElementById('galleryBtn').onclick=()=>document.getElementById('galleryInput').click();
 for(let id of ['cameraInput','galleryInput'])document.getElementById(id).onchange=e=>{showPending(e.target.files[0]);e.target.value=''};
+async function rotatedImage(file,angle,enhance){
+ const bitmap=await createImageBitmap(file);const w=bitmap.width,h=bitmap.height;
+ const scale=Math.min(2,Math.max(1,1800/Math.max(w,h)));
+ const swap=angle%180!==0;const canvas=document.createElement('canvas');canvas.width=Math.round((swap?h:w)*scale);canvas.height=Math.round((swap?w:h)*scale);
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(angle*Math.PI/180);ctx.drawImage(bitmap,-w*scale/2,-h*scale/2,w*scale,h*scale);bitmap.close();
+ if(enhance){const im=ctx.getImageData(0,0,canvas.width,canvas.height);const d=im.data;for(let i=0;i<d.length;i+=4){let y=.299*d[i]+.587*d[i+1]+.114*d[i+2];let v=Math.max(0,Math.min(255,(y-125)*1.5+145));d[i]=d[i+1]=d[i+2]=v}ctx.putImageData(im,0,0)}
+ return canvas;
+}
+async function readPhoto(file,T,status){
+ let best={text:'',confidence:0,quality:0};
+ // Try upright and sideways orientations. Stop early for clearly readable text.
+ for(const angle of [0,90,270,180]){
+  status.querySelector('span').textContent='Reading photo ('+angle+'°)…';
+  let canvas=await rotatedImage(file,angle,angle!==0);
+  let result=await T.recognize(canvas,'eng');
+  let text=(result.data.text||'').trim();let confidence=result.data.confidence||0;
+  let quality=confidence*Math.min(1,text.length/90);
+  if(quality>best.quality)best={text,confidence,quality};
+  canvas.width=canvas.height=0;
+  if(best.confidence>=70&&best.text.length>=90)break;
+ }
+ return best;
+}
 let ocrPromise=null;function loadOCR(){if(window.Tesseract)return Promise.resolve(window.Tesseract);if(ocrPromise)return ocrPromise;ocrPromise=new Promise((resolve,reject)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=()=>resolve(window.Tesseract);s.onerror=()=>reject(Error('OCR unavailable'));document.head.appendChild(s)});return ocrPromise}
-async function send(){if(ocrBusy)return;let q=input.value.trim(),photo=pending;if(!q&&!photo)return;let intro=messages.querySelector('.intro');if(intro)intro.remove();input.value='';pending=null;attachment.replaceChildren();attachment.hidden=true;let img=photo?photo.url:null;bubble(q||'Photo question', 'user','',img);if(photo){ocrBusy=true;document.getElementById('send').disabled=true;let status=bubble('Reading the photo…','bot');try{let T=await loadOCR(),result=await T.recognize(photo.file,'eng');let extracted=(result.data.text||'').trim();let confidence=result.data.confidence||0;status.remove();if(extracted.length<15||confidence<40){bubble('I cannot read this question reliably. Please send a clearer photo or type the question.','bot')}else{let r=reply(extracted+' '+q);bubble(r.text,'bot',r.src)}}catch(e){status.remove();bubble('I could not read the image on this device. Please type the question or try again with a clearer photo.','bot')}finally{ocrBusy=false;document.getElementById('send').disabled=false;URL.revokeObjectURL(photo.url)}return}let r=reply(q);bubble(r.text,'bot',r.src)}
+async function send(){if(ocrBusy)return;let q=input.value.trim(),photo=pending;if(!q&&!photo)return;let intro=messages.querySelector('.intro');if(intro)intro.remove();input.value='';pending=null;attachment.replaceChildren();attachment.hidden=true;let img=photo?photo.url:null;let sent=bubble(q||'Photo question', 'user','',img);if(photo){ocrBusy=true;document.getElementById('send').disabled=true;let status=bubble('Reading the photo…','bot');try{let T=await loadOCR(),result=await readPhoto(photo.file,T,status);let extracted=result.text;let confidence=result.confidence;status.remove();if(extracted.length<18||confidence<25){bubble('I could not identify enough text to solve this safely. Try a closer photo with the question and diagram fully visible.','bot')}else{let r=reply(extracted+' '+q);if(r.text===fallback)bubble('I can read some text, but I cannot identify the exact question reliably. Recognised text: '+extracted.slice(0,650)+'\n\nPlease ask Dr. Dalia if the question remains unclear.','bot');else bubble(r.text,'bot',r.src)}}catch(e){status.remove();bubble('I could not read the image on this device. Please type the question or try again with a clearer photo.','bot')}finally{ocrBusy=false;document.getElementById('send').disabled=false;URL.revokeObjectURL(photo.url);sent.querySelector('img')?.remove()}return}let r=reply(q);bubble(r.text,'bot',r.src)}
 form.addEventListener('submit',e=>{e.preventDefault();send()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});document.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>{input.value=b.dataset.q;send()}));document.getElementById('clear').addEventListener('click',()=>{last=null;lastPaper=null;lastQuestion=null;clearPending();messages.innerHTML='<div class="intro"><div class="orb">⚛</div><h1>New conversation</h1><p>Ask me a Physics question.</p></div>'});window.addEventListener('pagehide',clearPending);
 })();
