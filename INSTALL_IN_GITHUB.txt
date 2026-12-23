@@ -1,0 +1,14 @@
+PHYSICS 0972 SMART TUTOR — ADDITIVE INSTALL
+
+1. Open https://github.com/igcsephysics0972/physics_0972
+2. Upload these FOUR files into the repository ROOT (same folder as index.html):
+   physics-tutor.html
+   tutor-data.js
+   tutor.js
+   tutor.css
+3. Commit changes. Your Cloudflare Pages GitHub deployment should update automatically if the Pages project is linked to this repo.
+4. Visit https://daliayasser.pages.dev/physics-tutor.html (check your actual deployed domain).
+5. To add a link to the existing site without replacing index.html, insert this navigation button inside <nav id="nav">:
+   <button type="button" onclick="location.href='physics-tutor.html'">✦ Physics Smart Tutor</button>
+
+NOTE: This is an offline rules-and-content tutor. It is NOT a trained generative AI, does NOT have all Cambridge past papers or official mark schemes, and cannot grade arbitrary free-form answers reliably. It needs no paid APIs and imposes no per-student usage limit because it runs in the browser. No existing files need to be overwritten.
