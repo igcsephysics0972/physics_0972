@@ -1,0 +1,10 @@
+MARK SCHEME INDEX (OPTIONAL)
+
+No Cambridge past-paper PDF archive is bundled or automatically downloaded.
+To enable exact verified links, a site administrator can add a script BEFORE physics-chat.js defining window.DALIA_VERIFIED_MARK_SCHEMES as an array of records:
+
+window.DALIA_VERIFIED_MARK_SCHEMES = [{syllabus:"0625",paper:"42",year:2023,url:"https://verified-host.example/actual-mark-scheme.pdf",pages:{"Question 3(a)":4}}];
+
+The URL above is a PLACEHOLDER, not a real mark scheme. Only use verified authorized URLs and correct page mappings. Without such an index, the tutor supplies a search link, not a verified PDF.
+
+Photo OCR remains Tesseract.js, not a vision AI. It cannot guarantee reading diagrams or exact question identification. Images are processed locally and removed from the UI after processing.
