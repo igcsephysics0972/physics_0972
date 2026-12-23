@@ -1,0 +1,5 @@
+Physics Smart Tutor: expanded coverage across the provided O Level table of contents.
+The learning notes, examples and marking keywords are original practice material, NOT official Cambridge notes, past papers or verified mark schemes.
+To provide actual official mark-scheme answers, obtain legally accessible source documents, index each question by paper/year/question and show provenance.
+Automatic keyword marking is only practice feedback, not official Cambridge grading.
+No external AI API is used.
