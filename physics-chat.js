@@ -2,7 +2,40 @@
 const topics=window.PHYSICS_0972_TOPICS||[],messages=document.getElementById('messages'),form=document.getElementById('chatForm'),input=document.getElementById('question'),attachment=document.getElementById('attachment');
 const fallback="Sorry, I can't answer that question. Please ask Dr. Dalia.";
 let last=null,pending=null,lastPaper=null,lastQuestion=null,ocrBusy=false;
-const verifiedSchemes=window.DALIA_VERIFIED_MARK_SCHEMES||[]; // Only administrator-verified PDF URLs.
+const verifiedSchemes=window.DALIA_VERIFIED_MARK_SCHEMES||[];
+const paperIndex=window.DALIA_QUESTION_PAPERS||[];
+let matchedPaper=null;
+function findPaper(text){
+ const q=norm(text), ws=new Set(words(text));
+ if(ws.size<5)return null;
+ let best=null,second=0;
+ for(const entry of paperIndex){
+  if(!entry||!entry.questionText||!entry.questionPaperUrl)continue;
+  const terms=[...new Set(words(entry.questionText))];
+  if(terms.length<6)continue;
+  const hits=terms.filter(w=>[...ws].some(v=>similar(v,w))).length;
+  const coverage=hits/terms.length;
+  if(coverage>(best?.score||0)){second=best?.score||0;best={entry,score:coverage,hits}}
+  else second=Math.max(second,coverage);
+ }
+ return best&&best.score>=0.68&&best.hits>=6&&best.score-second>=0.08?best.entry:null;
+}
+function paperResult(entry,request){
+ matchedPaper=entry;
+ lastPaper=entry.syllabus+'/'+entry.paper+' · '+entry.year;
+ lastQuestion='Question '+entry.question;
+ const label=lastPaper+' · '+lastQuestion;
+ const qp=entry.questionPaperUrl+(entry.questionPage?'#page='+encodeURIComponent(entry.questionPage):'');
+ if(/mark\s*scheme|markscheme|marking scheme/i.test(request)){
+  if(entry.markSchemeUrl&&/^https:\/\//.test(entry.markSchemeUrl)){
+   return {text:label+'\n\nQuestion paper: '+qp+'\n\nVerified mark scheme: '+entry.markSchemeUrl+(entry.markSchemePage?'#page='+encodeURIComponent(entry.markSchemePage):''),src:'Academy-indexed question paper and mark scheme. Verify PDF provenance.'};
+  }
+  return {text:label+'\n\nQuestion paper: '+qp+'\n\nThe matching mark-scheme PDF is not yet indexed. Please ask Dr. Dalia.',src:'Indexed question paper; mark scheme not verified.'};
+ }
+ let topic=rank(entry.questionText);
+ return {text:label+'\n\nMatching question paper: '+qp+(topic?'\n\nRelevant revision explanation:\n'+topic.notes:'\n\nI found the question paper, but I cannot reliably derive a complete answer from the available notes. Please ask Dr. Dalia.'),src:'Question paper indexed by the academy; explanation is not official marking guidance.'};
+}
+ // Only administrator-verified PDF URLs.
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
 const stop=new Set('a an the i you we it is are am was were be been to from of on in for and or what why how can could would should please explain tell me about does do did give with this that these those my your its as by at more some very much question answer physics topic simple simply again detail details example examples'.split(' '));
 const stem=w=>w.endsWith('ies')?w.slice(0,-3)+'y':w.endsWith('ing')&&w.length>6?w.slice(0,-3):w.endsWith('s')&&w.length>4?w.slice(0,-1):w;
@@ -24,9 +57,13 @@ function verifiedScheme(){
  if(!match)return null;
  return verifiedSchemes.find(s=>s.syllabus===match[1]&&s.paper===match[2]&&String(s.year)===match[3]&&/^https:\/\//.test(s.url));
 }
-function reply(q){let n=norm(q);let found=detect(q),p=paper(q);if(found)lastQuestion=found;if(p)lastPaper=p;
+function reply(q){let n=norm(q);let match=findPaper(q);if(match)return paperResult(match,q);let found=detect(q),p=paper(q);if(found)lastQuestion=found;if(p)lastPaper=p;
 if(/^(hi|hello|hey|good morning|good evening)$/.test(n))return {text:'Hello! Send a Cambridge Physics question or a photo, and I will try to explain it.',src:''};
 if(/\b(mark scheme|markscheme|marking scheme|ms pdf)\b/.test(n)){
+ if(matchedPaper&&matchedPaper.markSchemeUrl&&/^https:\/\//.test(matchedPaper.markSchemeUrl)){
+  return paperResult(matchedPaper,'mark scheme');
+ }
+
  let label=[lastPaper,lastQuestion].filter(Boolean).join(' · ');
  let term=[lastPaper||'Cambridge Physics 0625 0972',lastQuestion||'',q.match(/\b(?:May\/?June|Oct\/?Nov|Feb\/?Mar|MJ|ON|FM)\b/i)?.[0]||'', 'official mark scheme PDF'].filter(Boolean).join(' ');
  let verified=verifiedScheme();
@@ -55,6 +92,23 @@ async function rotatedImage(file,angle,enhance){
  return canvas;
 }
 async function readPhoto(file,T,status){
+ // Optional academy-hosted PaddleOCR endpoint. Never send photos to an unknown service.
+ const endpoint=window.DALIA_OCR_ENDPOINT;
+ if(endpoint){
+  const url=new URL(endpoint,location.href);
+  if(url.protocol!=='https:'&&url.hostname!=='localhost')throw Error('OCR endpoint must use HTTPS');
+  status.querySelector('span').textContent='Reading photo with academy OCR…';
+  const data=new FormData();data.append('file',file,file.name||'question.jpg');
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),25000);
+  try{
+   const res=await fetch(url.toString(),{method:'POST',body:data,signal:controller.signal,credentials:'omit'});
+   if(!res.ok)throw Error('OCR service unavailable');
+   const obj=await res.json();
+   if(typeof obj.text!=='string')throw Error('Invalid OCR result');
+   return {text:obj.text,confidence:Number(obj.confidence)||70,quality:70};
+  }finally{clearTimeout(timeout)}
+ }
+
  let best={text:'',confidence:0,quality:0};
  // Try upright and sideways orientations. Stop early for clearly readable text.
  for(const angle of [0,90,270,180]){
@@ -72,8 +126,8 @@ async function readPhoto(file,T,status){
  return best;
 }
 let ocrPromise=null;function loadOCR(){if(window.Tesseract)return Promise.resolve(window.Tesseract);if(ocrPromise)return ocrPromise;ocrPromise=new Promise((resolve,reject)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=()=>resolve(window.Tesseract);s.onerror=()=>reject(Error('OCR unavailable'));document.head.appendChild(s)});return ocrPromise}
-async function send(){if(ocrBusy)return;let q=input.value.trim(),photo=pending;if(!q&&!photo)return;let intro=messages.querySelector('.intro');if(intro)intro.remove();input.value='';pending=null;attachment.replaceChildren();attachment.hidden=true;let img=photo?photo.url:null;let sent=bubble(q||'Photo question', 'user','',img);if(photo){ocrBusy=true;document.getElementById('send').disabled=true;let status=bubble('Reading the photo…','bot');try{let T=await loadOCR(),result=await readPhoto(photo.file,T,status);let extracted=result.text;let confidence=result.confidence;status.remove();if(extracted.length<18||confidence<25){bubble('I could not identify enough text to solve this safely. Try a closer photo with the question and diagram fully visible.','bot')}else{// Preserve the student's request first, then extracted question content.
+async function send(){if(ocrBusy)return;let q=input.value.trim(),photo=pending;if(!q&&!photo)return;let intro=messages.querySelector('.intro');if(intro)intro.remove();input.value='';pending=null;attachment.replaceChildren();attachment.hidden=true;let img=photo?photo.url:null;let sent=bubble(q||'Photo question', 'user','',img);if(photo){ocrBusy=true;document.getElementById('send').disabled=true;let status=bubble('Reading the photo…','bot');try{let T=window.DALIA_OCR_ENDPOINT?null:await loadOCR(),result=await readPhoto(photo.file,T,status);let extracted=result.text;let confidence=result.confidence;status.remove();if(extracted.length<18||confidence<25){bubble('I could not identify enough text to solve this safely. Try a closer photo with the question and diagram fully visible.','bot')}else{// Preserve the student's request first, then extracted question content.
  let cleaned=extracted.split(/\n/).map(x=>x.trim()).filter(x=>x.length>=9&&((x.match(/[a-z]/gi)||[]).length/Math.max(1,x.length))>.48).join(' ');
  let r=reply((q?q+'\n':'')+cleaned);if(r.text===fallback)bubble('I can recognise parts of the question, but cannot determine a reliable answer from the available notes. Please ask Dr. Dalia.\n\nRecognised words: '+cleaned.slice(0,240),'bot');else bubble(r.text,'bot',r.src)}}catch(e){status.remove();bubble('I could not read the image on this device. Please type the question or try again with a clearer photo.','bot')}finally{ocrBusy=false;document.getElementById('send').disabled=false;URL.revokeObjectURL(photo.url);sent.querySelector('img')?.remove()}return}let r=reply(q);bubble(r.text,'bot',r.src)}
-form.addEventListener('submit',e=>{e.preventDefault();send()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});document.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>{input.value=b.dataset.q;send()}));document.getElementById('clear').addEventListener('click',()=>{last=null;lastPaper=null;lastQuestion=null;clearPending();messages.innerHTML='<div class="intro"><div class="orb">⚛</div><h1>New conversation</h1><p>Ask me a Physics question.</p></div>'});window.addEventListener('pagehide',clearPending);
+form.addEventListener('submit',e=>{e.preventDefault();send()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});document.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>{input.value=b.dataset.q;send()}));document.getElementById('clear').addEventListener('click',()=>{last=null;lastPaper=null;lastQuestion=null;matchedPaper=null;clearPending();messages.innerHTML='<div class="intro"><div class="orb">⚛</div><h1>New conversation</h1><p>Ask me a Physics question.</p></div>'});window.addEventListener('pagehide',clearPending);
 })();
